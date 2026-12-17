@@ -1,0 +1,177 @@
+{
+	"manifest_version": 2,
+
+	"name": "BTRoblox² - Making Roblox Better",
+	"short_name": "BTRoblox²",
+	"description": "Enhance your Roblox experience!",
+	"version": "3.22.29",
+	"author": "Ryuk (Firefox port, original by AntiBoomz)",
+
+	"browser_action": {
+		"default_title": "Open BTRoblox² Settings",
+		"default_icon": {
+			"16": "res/icon_16.png",
+			"32": "res/icon_32.png",
+			"48": "res/icon_48.png"
+		}
+	},
+
+	"icons": {
+		"48": "res/icon_48.png",
+		"96": "res/icon_96.png",
+		"128": "res/icon_128.png"
+	},
+
+	"browser_specific_settings": {
+		"gecko": {
+			"id": "btroblox2@whymybpu.dev",
+			"strict_min_version": "140.0",
+			
+			"data_collection_permissions": {
+				"required": ["none"]
+			}
+		},
+		"gecko_android": {
+			"strict_min_version": "142.0"
+		}
+	},
+	
+	"background": {
+		"scripts": [
+			"js/utility.js",
+			"js/background.js",
+			
+			"js/feat/shareddata.js",
+			"js/feat/settings.js",
+			"js/feat/contextmenu.js",
+			"js/feat/serverdetails.js",
+			"js/feat/loadfeature.js",
+			"js/feat/blogfeed.js",
+			"js/feat/supporters_bg.js",
+			"js/feat/newitems_bg.js",
+			"js/feat/friendseen_bg.js",
+			
+			"js/rbx/Constants.js",
+			"js/rbx/RobloxApi.js"
+		]
+	},
+
+	"permissions": [
+		"*://*.roblox.com/",
+		"*://*.rbxcdn.com/",
+		"alarms",
+		"notifications",
+		"contextMenus",
+		"scripting",
+		"storage"
+	],
+
+	"web_accessible_resources": [
+		"/res/*",
+		"/css/*"
+	],
+
+	"content_scripts": [
+		{
+			"matches": [
+				"*://www.roblox.com/*",
+				"*://web.roblox.com/*",
+				"*://create.roblox.com/*"
+			],
+			"exclude_matches": [
+				"*://*/userads/*",
+				"*://*/user-sponsorship/*",
+				"*://*/*/userads/*",
+				"*://*/*/user-sponsorship/*"
+			],
+			"js": [
+				"js/inject.js"
+			],
+			"run_at": "document_start",
+			"all_frames": true,
+			"world": "MAIN"
+		},
+		{
+			"matches": [
+				"*://www.roblox.com/*",
+				"*://web.roblox.com/*"
+			],
+			"exclude_matches": [
+				"*://*/userads/*",
+				"*://*/user-sponsorship/*",
+				"*://*/*/userads/*",
+				"*://*/*/user-sponsorship/*"
+			],
+			"js": [
+				"js/utility.js",
+				
+				"js/feat/shareddata.js",
+				"js/feat/settings.js",
+				"js/feat/adblock.js",
+				"js/feat/fastsearch.js",
+				"js/feat/navigation.js",
+				"js/feat/robuxtocash.js",
+				"js/feat/contextmenu.js",
+				"js/feat/loadfeature.js",
+				"js/feat/settingsmodal.js",
+				"js/feat/adminpanel.js",
+				"js/feat/serverdetails.js",
+				"js/feat/removedfriends.js",
+			"js/feat/profilelayout.js",
+			"js/feat/rosealwarning.js",
+			"js/feat/friendseen.js",
+				
+				"js/rbx/Constants.js",
+				"js/rbx/AssetCache.js",
+				"js/rbx/RobloxApi.js",
+
+				"js/pages/common.js",
+				"js/pages/avatar.js",
+				"js/pages/catalog.js",
+				"js/pages/friends.js",
+				"js/pages/gamedetails.js",
+				"js/pages/groups.js",
+				"js/pages/groupadmin.js",
+				"js/pages/home.js",
+				"js/pages/inventory.js",
+				"js/pages/itemdetails.js",
+				"js/pages/money.js",
+				"js/pages/profile.js",
+				
+				"js/main.js"
+			],
+			"run_at": "document_start",
+			"all_frames": true
+		},
+		{
+			"matches": [
+				"*://create.roblox.com/*"
+			],
+			"js": [
+				"js/utility.js",
+				
+				"js/feat/shareddata.js",
+				"js/feat/settings.js",
+				"js/feat/adblock.js",
+				"js/feat/navigation.js",
+				"js/feat/robuxtocash.js",
+				"js/feat/contextmenu.js",
+				"js/feat/loadfeature.js",
+				"js/feat/settingsmodal.js",
+				
+				"js/rbx/Constants.js",
+				"js/rbx/AssetCache.js",
+				"js/rbx/RobloxApi.js",
+				
+				"js/pages/common.js",
+				"js/pages/create.js",
+				"js/pages/create_dashboard.js",
+				"js/pages/create_store.js",
+				
+				"js/main.js"
+			],
+			"run_at": "document_start",
+			"all_frames": true
+		}
+	]
+}

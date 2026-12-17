@@ -1,0 +1,1249 @@
+"use strict"
+
+// Profiles that get a skull badge next to the name for everyone using this extension
+const BTR_DEV_USER_IDS = [116588]
+
+// The "currently playing" card under the avatar can end up overlapping the Show Items button.
+// Instead of relying on Roblox's class names, find whatever sits under the button and nudge that
+// whole right-hand block down until it clears the button.
+const keepGameCardClear = (container, button) => {
+	const GAP = 16
+	let target = null
+	let scheduled = false
+	
+	const findTarget = () => {
+		const header = container.querySelector(".user-profile-header")
+		if(!header) { return null }
+		
+		const rect = button.getBoundingClientRect()
+		if(!rect.width) { return null }
+		
+		const x = rect.left + rect.width / 2
+		
+		for(const y of [rect.bottom - 3, rect.bottom + 4, rect.bottom + 14]) {
+			for(const hit of document.elementsFromPoint(x, y)) {
+				if(hit === button || button.contains(hit) || hit.contains(button) || !header.contains(hit) || hit === header) { continue }
+				
+				let el = hit
+				while(el.parentElement && el.parentElement !== header && !el.parentElement.contains(button) && el.parentElement.getBoundingClientRect().width < header.getBoundingClientRect().width * 0.6) {
+					el = el.parentElement
+				}
+				
+				return el
+			}
+		}
+		
+		return null
+	}
+	
+	const apply = () => {
+		scheduled = false
+		if(!button.isConnected) { return }
+		
+		if(target) { target.style.removeProperty("top"); target.style.removeProperty("position") }
+		
+		const found = findTarget() || target
+		target = found
+		if(!found) { return }
+		
+		const overlap = button.getBoundingClientRect().bottom + GAP - found.getBoundingClientRect().top
+		
+		if(overlap > 0) {
+			if(getComputedStyle(found).position === "static") { found.style.setProperty("position", "relative") }
+			found.style.setProperty("top", `${Math.ceil(overlap)}px`)
+		}
+	}
+	
+	const schedule = () => {
+		if(scheduled) { return }
+		scheduled = true
+		requestAnimationFrame(apply)
+	}
+	
+	const header = container.querySelector(".user-profile-header") || container
+	new MutationObserver(schedule).observe(header, { childList: true, subtree: true })
+	window.addEventListener("resize", schedule)
+	for(const delay of [0, 400, 1200, 3000]) { setTimeout(schedule, delay) }
+}
+
+// Puts the badge right after the Roblox Plus icon (or after the name if there is no icon).
+//
+// The name is the element with id profile-header-title-container-name; if Roblox changes that, it
+// falls back to the biggest visible text in the header.
+const installDevBadge = (header, emoji = "😎", title = "BTRoblox² Dev") => {
+	const isVisible = el => {
+		if(el.closest(".btr-dev-badge, .btr-header-status-parent")) { return false }
+		
+		const rect = el.getBoundingClientRect()
+		if(!rect.width || !rect.height) { return false }
+		
+		const style = getComputedStyle(el)
+		return style.display !== "none" && style.visibility !== "hidden"
+	}
+	
+	const ownText = el => [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join("").trim()
+	
+	const findName = () => {
+		// Roblox gives the display name this id
+		const byId = header.querySelector("#profile-header-title-container-name")
+		if(byId) { return byId }
+		
+		// Fallback if that ever changes: the biggest visible text that isn't a link or button
+		let best = null
+		let bestSize = 0
+		
+		for(const el of header.querySelectorAll("*")) {
+			const text = ownText(el)
+			
+			if(!text || text.startsWith("@") || el.closest("a, button, [role='button'], .btr-toggle-description")) { continue }
+			if(!isVisible(el)) { continue }
+			
+			const size = Number.parseFloat(getComputedStyle(el).fontSize) || 0
+			
+			if(size > bestSize) {
+				best = el
+				bestSize = size
+			}
+		}
+		
+		return best
+	}
+	
+	const place = () => {
+		const nameEl = findName()
+		if(!nameEl) { return }
+		
+		// Everything after the name in the same row is the Roblox Plus / verified icons: go after the last one
+		let anchor = nameEl
+		
+		for(let next = nameEl.nextElementSibling; next; next = next.nextElementSibling) {
+			if(!next.classList.contains("btr-dev-badge")) { anchor = next }
+		}
+		
+		// Match the size of the icon next to it (or roughly the name's size if there's no icon)
+		const iconRect = anchor !== nameEl ? anchor.getBoundingClientRect() : null
+		const size = Math.round(iconRect?.height > 8 ? iconRect.height : (Number.parseFloat(getComputedStyle(nameEl).fontSize) || 24) * 0.9)
+		
+		let badge = header.querySelector(".btr-dev-badge")
+		
+		if(!badge) {
+			badge = html`<span class="btr-dev-badge" title=${title} aria-label=${title}>${emoji}</span>`
+			anchor.after(badge)
+		} else if(badge.previousElementSibling !== anchor) {
+			anchor.after(badge)
+		}
+		
+		if(badge.style.fontSize !== `${size}px`) {
+			badge.style.fontSize = `${size}px`
+		}
+	}
+	
+	place()
+	new MutationObserver(place).observe(header, { childList: true, subtree: true })
+	
+	// the header fills in after it first appears
+	setTimeout(place, 500)
+	setTimeout(place, 1500)
+	setTimeout(place, 4000)
+}
+
+pageInit.profile = () => {
+	if(!SETTINGS.get("profile.enabled")) { return }
+	
+	injectScript.call("profile", () => {
+		angularHook.hijackModule("peopleList", {
+			layoutService(target, thisArg, args, argsMap) {
+				const result = target.apply(thisArg, args)
+				result.maxNumberOfFriendsDisplayed = 10
+				return result
+			}
+		})
+		
+		reactHook.inject(">.profile-tab-content", tab => {
+			for(const child of tab[0].props.children) {
+				switch(child.key) {
+				case "About":
+				case "FavoriteExperiences":
+				case "Communities":
+				case "PlayerBadges":
+				case "Statistics":
+				case "Experiences":
+				case "CreationsModels":
+				case "Clothing":
+					delete child.props.children
+					break
+				case "CurrentlyWearing":
+				case "Collections":
+				case "Friends":
+				case "Store":
+					if(!child.props.children?.props?.className?.startsWith("btr-wrapper-")) {
+						child.props.children = reactHook.createElement("div", {
+							className: `btr-wrapper-container-${child.key}`,
+							children: reactHook.createElement("div", {
+								className: `btr-wrapper-${child.key}`,
+								children: child.props.children
+							})
+						})
+					}
+					break // do nothing (we do something with this)
+				default:
+					// Roblox sometimes renames its sections; anything that is clearly one of the sections we draw ourselves
+					// is removed too, so it isn't shown twice
+					if(/game|experience|favorite|badge|communit|group|about|inventor|statistic/i.test(String(child.key)) && child.props) {
+						delete child.props.children
+					}
+					
+					if(IS_DEV_MODE) {
+						console.log(`Unknown component '${child.key}'`)
+					}
+				}
+			}
+		})
+		
+		hijackXHR(request => {
+			if(request.url === "https://apis.roblox.com/profile-platform-api/v1/profiles/get") {
+				request.onResponse.push(json => {
+					contentScript.send("profileData", json)
+				})
+			}
+		})
+	})
+	
+	const profileDataPromises = {}
+	const profileDataMerged = {}
+	const profileDataTimers = {}
+	
+	// The profile page can request its data in more than one profiles/get call,
+	// so merge the components from every response instead of trusting the first one.
+	injectScript.listen("profileData", json => {
+		const id = json?.profileId
+		if(id == null) { return }
+		
+		const promise = profileDataPromises[id] ??= new Promise(() => {})
+		if(promise.$settled) { return }
+		
+		const prev = profileDataMerged[id]
+		const merged = profileDataMerged[id] = {
+			...prev,
+			...json,
+			components: { ...prev?.components, ...json?.components }
+		}
+		
+		const settle = () => {
+			clearTimeout(profileDataTimers[id])
+			delete profileDataTimers[id]
+			
+			if(promise.$settled) { return }
+			promise.$settled = true
+			promise.$resolve(profileDataMerged[id])
+		}
+		
+		if(merged.components.About && merged.components.Experiences) {
+			settle()
+		} else if(!profileDataTimers[id]) {
+			// Fall back to whatever we have if the rest never shows up
+			profileDataTimers[id] = setTimeout(settle, 3000)
+		}
+	})
+	
+	onPageReset(() => {
+		ProfileLayout.detach()
+		ProfileLayout.detachNative()
+		try { ProfileLastOnline.stop() } catch(ex) {}
+		try { WearingValue.stop() } catch(ex) {}
+		document.body?.classList.remove("btr-profile")
+		
+		for(const key of Object.keys(profileDataTimers)) {
+			clearTimeout(profileDataTimers[key])
+			delete profileDataTimers[key]
+		}
+		
+		for(const key of Object.keys(profileDataMerged)) {
+			delete profileDataMerged[key]
+		}
+		
+		for(const key of Object.keys(profileDataPromises)) {
+			delete profileDataPromises[key]
+		}
+	})
+	
+	onPageLoad(userIdString => {
+		const userId = Number.parseInt(userIdString, 10)
+		try { ProfileLastOnline.start(userId) } catch(ex) { console.error(ex) }
+		try { WearingValue.start() } catch(ex) { console.error(ex) }
+		
+		// Per-feature switches. These only toggle a class, so they apply the moment the setting changes.
+		const syncProfileToggles = () => {
+			const body = document.body
+			if(!body) { return }
+			
+			body.classList.toggle("btr-profile-hide-showitems", SETTINGS.get("profile.showItemsButton") === false)
+			body.classList.toggle("btr-profile-hide-gamestatus", SETTINGS.get("profile.gameStatus") === false)
+			body.classList.toggle("btr-profile-hide-more", SETTINGS.get("profile.moreButton") === false)
+			body.classList.toggle("btr-profile-hide-native", SETTINGS.get("profile.hideRobloxSections") === true)
+		}
+		
+		SETTINGS.onChange((value, isDefault, path) => {
+			if(path?.startsWith("profile.")) { syncProfileToggles() }
+		})
+		
+		document.$watch("body", body => { body.classList.add("btr-profile"); syncProfileToggles() })
+		
+		// Roblox's current profile page: arrange its own sections by their headings
+		document.$watch(".profile-platform-container .profile-content", root => {
+			try { ProfileLayout.attachNative(root) } catch(ex) { console.error("BTR profile layout", ex) }
+		})
+		
+		document.$watch(".profile-platform-container", async profileContainer => {
+			await profileContainer.$watch(">*").$promise() // wait for first child
+			
+			const newCont = html`
+			<div class=btr-profile-container>
+				<div class=btr-profile-left>
+					<div class=btr-profile-about>
+						<div class=container-header>
+							<h2 ng-bind="'Heading.AboutTab' | translate">About</h2>
+							<div class=btr-profile-social-links>
+							</div>
+						</div>
+						<div class=section-content>
+							<div class=btr-profile-description>
+								<div class=btr-profile-description-content>
+									<span class="spinner spinner-default"></span>
+								</div>
+							</div>
+							<div class=btr-profile-stats style=display:none>
+								<div class=btr-profile-stat>
+									<div class="text-label" ng-bind="'Label.JoinDate' | translate">Join Date</div>
+									<div class="text-lead text-overflow btr-stats-joindate"></div>
+								</div>
+								<div class=btr-profile-stat>
+									<div class="text-label" ng-bind="'Label.PlaceVisits' | translate">Place Visits</div>
+									<div class="text-lead text-overflow btr-stats-placevisits"></div>
+								</div>
+							</div>
+						</div>
+					</div>
+					<div class=btr-profile-playerbadges>
+						<div class=container-header><h2 ng-bind="'Heading.PlayerBadge' | translate">Badges</h2></div>
+						<div>
+							<div class=btr-card-list>
+								<span class="spinner spinner-default"></span>
+							</div>
+						</div>
+					</div>
+					<div class=btr-profile-groups>
+						<div class=container-header><h2 ng-bind="'Heading.Groups' | translate">Communities</h2></div>
+						<div>
+							<div class=btr-card-list>
+								<span class="spinner spinner-default"></span>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class=btr-profile-right>
+					<div class=btr-profile-games>
+						<div class=container-header><h2 ng-bind="'Heading.Games' | translate">Experiences</h2></div>
+						<div class=btr-games-content>
+							<span class="spinner spinner-default"></span>
+						</div>
+					</div>
+					<div class=placeholder-friends>
+						<div class=container-header><h2 ng-bind="'Heading.Friends' | translate">Friends</h2></div>
+						<div class="spinner spinner-default"></div>
+					</div>
+					<div class=btr-profile-favorites>
+						<div class=container-header>
+							<a href="/users/${userId}/favorites">
+								<h2 ng-bind="'Heading.FavoriteGames' | translate">Favorites</h2>
+								<span class="icon-chevron-heavy-right"></span>
+							</a>
+						</div>
+						<div>
+							<ul class="hlist game-cards">
+								<span class="spinner spinner-default"></span>
+							</ul>
+						</div>
+					</div>
+				</div>
+
+				<div class=btr-profile-bottom>
+					<div class=placeholder-posts style=display:none></div>
+					<div class=placeholder-store style=display:none></div>
+					<div class=placeholder-collections style=display:none></div>
+					<div class=btr-profile-inventory style=display:none>
+						<div class=container-header>
+							<a href="/users/${userId}/inventory">
+								<h2 ng-bind="'Action.Inventory' | translate">Inventory</h2>
+								<span class="icon-chevron-heavy-right"></span>
+							</a>
+						</div>
+						<div class=placeholder-inventory style=display:none></div>
+					</div>
+				</div>
+			</div>`
+			
+			// const presencePromise = new Promise(resolve => resolve(RobloxApi.presence.getPresence([userId]).then(json => json?.userPresences?.[0])))
+			const profileDataPromise = profileDataPromises[userIdString] ??= new Promise(() => {})
+			
+			profileContainer
+				.$watch(".user-profile-header", header => {
+					if(BTR_DEV_USER_IDS.includes(userId)) {
+						installDevBadge(header)
+					} else if(SETTINGS.get("profile.supporterBadges") !== false && typeof Supporters !== "undefined") {
+						// Hover text is fixed here on purpose: the list only supplies the emoji
+						Supporters.get(userId).then(emoji => {
+							if(emoji && header.isConnected) { installDevBadge(header, emoji, "BTRoblox² Supporter") }
+						})
+					}
+					
+					const target = header.$find("> .flex-nowrap > a.radius-circle")
+					
+					if(target) {
+						const btn = html`
+						<a aria-disabled="false" class="btr-profile-more-btn relative clip group/interactable focus-visible:outline-focus disabled:outline-none cursor-pointer relative flex justify-center items-center radius-circle stroke-none padding-left-medium padding-right-medium height-800 text-label-medium bg-shift-300 content-action-utility" style="text-decoration: none; opacity: 0.5;">
+							<div role="presentation" class="absolute inset-[0] transition-colors group-hover/interactable:bg-[var(--color-state-hover)] group-active/interactable:bg-[var(--color-state-press)] group-disabled/interactable:bg-none"></div>
+							<span class="text-no-wrap text-truncate-end">More</span>
+						</a>`
+						
+						injectScript.call("hookProfileMoreButton", btn => {
+							// doing the listener in injectScript makes it work even if the extension reloads
+							
+							btn.addEventListener("click", () => {
+								document.querySelector(".description-content + .more-btn").click()
+							})
+						}, btn)
+						
+						target.parentNode.append(btn)
+						
+						header.$watch(".description-content", () => {
+							btn.style.opacity = ""
+						})
+					}
+					
+					header.$watch(".avatar-status", _status => {
+						const statusDiv = html`<div class="btr-header-status-parent text-body-large"></div>`
+						const cont = _status.parentNode
+						cont.append(statusDiv)
+						
+						let lastStatus
+						
+						const update = () => {
+							const status = cont.$find(".avatar-status")
+							
+							if(status !== lastStatus) {
+								lastStatus = status
+								new MutationObserver(update).observe(status, { childList: true, subtree: true, attributeFilter: ["class"] })
+							}
+							
+							const placeId = status?.href?.match(/PlaceId=(\d+)/)?.[1]
+							const game = status?.$find(".game")
+							
+							if(game && placeId) {
+								statusDiv.replaceChildren(
+									html`<a href="/games/${placeId}/" title="${game.title}"><span class="btr-header-status-text btr-status-ingame">${game.title}</span></a>`
+								)
+								
+							// } else if(game) {
+							// 	statusDiv.replaceChildren(html`<span class="btr-header-status-text btr-status-ingame">${game.title}</span>`)
+								
+							// } else if(status?.$find(".studio")) {
+							// 	statusDiv.replaceChildren(html`<span class="btr-header-status-text btr-status-studio">Studio</span>`)
+								
+							// } else if(status?.$find(".online")) {
+							// 	statusDiv.replaceChildren(html`<span class="btr-header-status-text btr-status-online">Online</span>`)
+								
+							} else {
+								statusDiv.replaceChildren() // html`<span class="btr-header-status-text btr-status-offline">Offline</span>`
+							}
+						}
+						
+						new MutationObserver(update).observe(cont, { childList: true })
+						update()
+					})
+				})
+				.$watch(".profile-tabs", tabs => {
+					tabs.parentNode.style.display = "none"
+				})
+				.$watch(".btr-wrapper-CurrentlyWearing", wearing => {
+					const toggleItems = html`<span class="btr-toggle-items btn-control btn-control-sm">Show Items</span>`
+					profileContainer.$find(".profile-avatar-left").parentNode.append(toggleItems)
+					
+					wearing.classList.add("btr-currently-wearing", "stroke-muted", "stroke-standard", "shadow-transient-high")
+					toggleItems.after(wearing)
+					
+					const onClick = ev => {
+						if(!ev.composedPath().includes(wearing) && ev.target !== toggleItems) {
+							toggle()
+						}
+					}
+					
+					const toggle = () => {
+						wearing.classList.toggle("visible")
+						toggleItems.textContent = wearing.classList.contains("visible") ? "Hide Items" : "Show Items"
+						
+						if(wearing.classList.contains("visible")) {
+							document.$on("click", onClick)
+						} else {
+							document.$off("click", onClick)
+						}
+					}
+					
+					toggleItems.$on("click", toggle)
+					keepGameCardClear(profileContainer, toggleItems)
+				})
+				.$watch(".btr-wrapper-Friends", friends => {
+					newCont.$find(".placeholder-friends").replaceWith(friends)
+				})
+				.$watch(".btr-wrapper-Store", store => {
+					newCont.$find(".placeholder-store").replaceWith(store)
+				})
+				.$watch(".btr-wrapper-Collections", collections => {
+					newCont.$find(".placeholder-collections").replaceWith(collections)
+				})
+			
+			const gamesPromise = RobloxApi.games.getUserGames(userId, 50)
+			
+			profileDataPromise.then(json => {
+				if(!document.contains(profileContainer)) { return }
+				
+				const descText = json?.components?.About?.description
+				const desc = newCont.$find(".btr-profile-description-content")
+				
+				if(descText) {
+					desc.textContent = descText
+					
+					if(desc.scrollHeight > desc.offsetHeight) {
+						const descToggle = html`<span class="btr-toggle-description">Show More</span>`
+						desc.after(descToggle)
+						
+						descToggle.$on("click", () => {
+							const expanded = !desc.parentNode.classList.contains("expanded")
+							desc.parentNode.classList.toggle("expanded", expanded)
+
+							descToggle.textContent = expanded ? "Show Less" : "Show More"
+						})
+					}
+				} else {
+					desc.replaceChildren(
+						html`<div class="section-content-off btr-section-content-off">No bio yet</div>`
+					)
+				}
+				
+				const socialLinks = json?.components?.About?.socialLinks
+				if(socialLinks) {
+					for(const [key, entry] of Object.entries(socialLinks)) {
+						if(!entry) { continue }
+						
+						const link = html`<a class=btr-social-link href=${entry?.url}><span class="icon icon-regular-${key === "x" ? "twitter" : key}"></span></a>`
+						newCont.$find(".btr-profile-social-links").append(link)
+					}
+				}
+				
+				newCont.$find(".btr-profile-stats").style.display = ""
+				const joinDateTime = json?.components?.About?.joinDateTime
+				if(joinDateTime) {
+					newCont.$find(".btr-stats-joindate").textContent = new Date(joinDateTime).$format("M/D/YYYY")
+				}
+				
+				gamesPromise.then(json => {
+					let visits = 0
+					
+					for(const game of json.data) {
+						visits += game.placeVisits
+					}
+					
+					newCont.$find(".btr-stats-placevisits").textContent = formatNumber(visits)
+				})
+				
+				const friendsPlaceholder = newCont.$find(".placeholder-friends")
+				if(friendsPlaceholder) {
+					friendsPlaceholder.style.display = "none"
+				}
+			})
+			
+			const initPlayerBadges = () => {
+				// if(userId === 1) {
+				// 	newCont.$find(".btr-profile-playerbadges").remove()
+				// 	return
+				// }
+				
+				const list = newCont.$find(".btr-profile-playerbadges .btr-card-list")
+				const pager = createPager(true)
+
+				const thumbClasses = {
+					Error: "icon-broken",
+					InReview: "icon-in-review",
+					Blocked: "icon-blocked",
+					Pending: "icon-pending"
+				}
+
+				const playerBadges = []
+				const pageSize = 8
+				
+				let currentPage = 1
+				let isLoading = false
+				let hasMorePages = true
+				let nextPageCursor
+
+				const openPage = async page => {
+					const pageStart = (page - 1) * pageSize
+					const badges = playerBadges.slice(pageStart, pageStart + pageSize)
+
+					currentPage = page
+					pager.setPage(currentPage)
+					pager.togglePrev(currentPage > 1)
+					pager.toggleNext(hasMorePages || pageStart + pageSize < playerBadges.length)
+					list.replaceChildren()
+
+					if(!badges.length) {
+						list.append(html`<div class="section-content-off btr-section-content-off">This user has no Player Badges</div>`)
+						newCont.$find(".btr-profile-playerbadges").style.display = "none"
+						return
+					}
+					
+					newCont.$find(".btr-profile-playerbadges").style.display = ""
+					
+					for(const data of badges) {
+						const badgeUrl = `/badges/${data.id}/${formatUrlName(data.name)}`
+						const thumbUrl = data.thumb && data.thumb.imageUrl || "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=="
+						const thumbClass = data.thumb && thumbClasses[data.thumb.state] || ""
+
+						list.append(html`
+						<div class=card>
+							<a href=${badgeUrl} class=card-link title=${data.name}>
+								<span class=card-thumb-container>
+									<img class="card-thumb ${thumbClass}" src="${thumbUrl}" data-badgeId="${data.id}">
+								</span>
+								<span class="font-header-2 text-overflow card-name">${data.name}</span>
+							</a>
+						</div>`)
+					}
+					
+					if(!list.style.minHeight) {
+						list.style.minHeight = `${list.scrollHeight + 1}px`
+					}
+					
+					if(playerBadges.length > pageSize) { list.after(pager) }
+					
+					const needsThumbs = badges.filter(x => !x.thumbUrl && !x.gettingThumb)
+					if(needsThumbs.length) {
+						for(const thumb of needsThumbs) {
+							thumb.gettingThumb = true
+						}
+						
+						RobloxApi.thumbnails.getBadgeIcons(needsThumbs.map(x => x.id)).then(json => {
+							for(const thumb of json.data) {
+								const badge = badges.find(x => x.id === thumb.targetId)
+								badge.thumb = thumb
+
+								const img = list.$find(`img[data-badgeId="${badge.id}"`)
+								if(img) {
+									const thumbUrl = badge.thumb.imageUrl || "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=="
+									const thumbClass = thumbClasses[badge.thumb.state] || ""
+
+									img.src = thumbUrl
+									if(thumbClass) {
+										img.classList.add(thumbClass)
+									}
+								}
+							}
+						})
+					}
+				}
+
+				const loadPage = async page => {
+					if(isLoading) {
+						return
+					}
+
+					isLoading = true
+					page = Math.max(1, page)
+
+					const lastIndex = page * pageSize
+					while(playerBadges.length < lastIndex && hasMorePages) {
+						const badges = await RobloxApi.badges.getBadges(userId, "Desc", 100, nextPageCursor || "")
+
+						nextPageCursor = badges.nextPageCursor
+						hasMorePages = !!nextPageCursor
+
+						playerBadges.push(...badges.data)
+					}
+
+					page = Math.max(1, Math.min(Math.ceil(playerBadges.length / pageSize), page))
+
+					await openPage(page)
+					isLoading = false
+				}
+
+				pager.onprevpage = () => loadPage(currentPage - 1)
+				pager.onnextpage = () => loadPage(currentPage + 1)
+				
+				$.ready(() => loadPage(1))
+			}
+
+			const initGroups = () => {
+				const groups = newCont.$find(".btr-profile-groups")
+				const list = groups.$find(".btr-card-list")
+				list.setAttribute("ng-non-bindable", "")
+				const pageSize = 8
+
+				const pager = createPager(false, true)
+				list.after(pager)
+
+				function loadPage(page) {
+					pager.setPage(page)
+					
+					for(const [index, obj] of Object.entries(list.children)) {
+						obj.style.display = Math.floor(index / pageSize) + 1 === page ? "" : "none"
+					}
+				}
+
+				pager.onsetpage = loadPage
+
+				$.ready(() => {
+					RobloxApi.groups.getUserGroupRoles(userId).then(async json => {
+						const numGroups = json.data.length
+
+						pager.setMaxPage(Math.floor((numGroups - 1) / pageSize) + 1)
+						if(numGroups === 0) {
+							list.replaceChildren(html`<div class="section-content-off btr-section-content-off">This user is in no Communities</div>`)
+							return
+						}
+						
+						list.replaceChildren()
+
+						const thumbs = {}
+						const groups = json.data.sort((a, b) => (a.isPrimaryGroup ? -1 : b.isPrimaryGroup ? 1 : 0))
+						
+						for(const [index, { group, role }] of Object.entries(groups)) {
+							const parent = html`
+							<div class=card>
+								<a class=card-link href="/communities/${group.id}/${formatUrlName(group.name)}" title="${group.name}">
+									<div class=card-thumb-container>
+										<img class=card-thumb>
+									</div>
+									<div class="text-overflow card-name">${group.name}</div>
+								</a>
+								<div class="text-overflow text-secondary small">
+									${formatNumber(group.memberCount)} ${group.memberCount === 1 ? "Member" : "Members"}
+								</div>
+								<div class="text-overflow text-secondary small">${role.name}</div>
+							</div>`
+							
+							parent.style.display = index < pageSize ? "" : "none"
+
+							const thumb = parent.$find(".card-thumb")
+							thumbs[group.id] = thumb
+
+							list.append(parent)
+						}
+
+						list.style.minHeight = `${list.scrollHeight + 1}px`
+						
+						const thumbIds = Object.keys(thumbs)
+						
+						for(let i = 0; i < thumbIds.length; i+=100) {
+							const thumbData = await RobloxApi.thumbnails.getGroupIcons(thumbIds.slice(i, i + 100))
+							
+							for(const thumbInfo of thumbData.data) {
+								if(thumbInfo.imageUrl) {
+									thumbs[thumbInfo.targetId].src = thumbInfo.imageUrl
+								} else {
+									thumbs[thumbInfo.targetId].parentNode.classList.add("icon-blocked")
+								}
+							}
+						}
+					})
+				})
+			}
+
+			const initFavorites = () => {
+				const favorites = newCont.$find(".btr-profile-favorites")
+				const hlist = favorites.$find(".hlist")
+				hlist.setAttribute("ng-non-bindable", "")
+
+				const pageSize = 6
+				const pager = createPager(false, true)
+				hlist.after(pager)
+
+				let isLoading = false
+				let lastCategory = null
+
+				const dropdown = html`
+				<div class=input-group-btn>
+					<button type=button class=input-dropdown-btn data-toggle=dropdown aria-expanded=false>
+						<span class=rbx-selection-label data-bind=label>Places</span>
+						<span class=icon-down-16x16></span>
+					</button>
+					<ul data-toggle=dropdown-menu class=dropdown-menu role=menu>
+						<li data-value=8><a href=#>Accessories</a></li>
+						<li data-value=24><a href=#>Animations</a></li>
+						<li data-value=3><a href=#>Audio</a></li>
+						<li data-value=13><a href=#>Decals</a></li>
+						<li data-value=18><a href=#>Faces</a></li>
+						<li data-value=19><a href=#>Gear</a></li>
+						<li data-value=17><a href=#>Heads</a></li>
+						<li data-value=40><a href=#>Meshes</a></li>
+						<li data-value=10><a href=#>Models</a></li>
+						<li data-value=12><a href=#>Pants</a></li>
+						<li data-value=9><a href=#>Places</a></li>
+						<li data-value=38><a href=#>Plugins</a></li>
+						<li data-value=11><a href=#>Shirts</a></li>
+						<li data-value=2><a href=#>T-Shirts</a></li>
+					</ul>
+				</div>`
+				
+				favorites.$find(".container-header").append(dropdown)
+				
+				const favoriteData = {}
+				
+				const loadPage = async (category, page) => {
+					if(isLoading) { return }
+					
+					const changedCategory = lastCategory !== category
+					
+					lastCategory = category
+					
+					let data = favoriteData[category]
+					
+					if(!data) {
+						data = {
+							items: [],
+							nextPage: 1,
+							nextPageCursor: "",
+							hasMore: true
+						}
+						
+						favoriteData[category] = data
+					}
+					
+					const pageStart = (page - 1) * pageSize
+					const pageEnd = pageStart + pageSize
+					
+					while(data.hasMore && pageEnd > data.items.length) {
+						isLoading = true
+						
+						const CreatorStoreAssetTypes = [
+							AssetType.Audio, AssetType.Model, AssetType.Decal, AssetType.Animation,
+							AssetType.Plugin, AssetType.MeshPart, AssetType.Video
+						]
+						
+						let json
+						
+						if(category === AssetType.Place) {
+							json = await RobloxApi.games.getFavorites(userId, 100, data.nextPageCursor)
+								.then(json => {
+									json.data = json.data.map(x => ({
+										url: `/games/${x.rootPlace?.id}/`,
+										id: x.rootPlace?.id,
+										gameId: x.id,
+										assetTypeId: category,
+										name: x.name,
+										creator: {
+											id: x.creator.id,
+											type: x.creator.type,
+											name: x.creator.name,
+											verified: false
+										}
+									}))
+									
+									return json
+								})
+						} else if(CreatorStoreAssetTypes.includes(category)) {
+							json = await RobloxApi.toolboxService.getFavorites(userId, category, 100, data.nextPageCursor)
+								.then(json => {
+									json.data = json.data.map(x => ({
+										url: `https://create.roblox.com/store/asset/${x.asset.id}/`,
+										id: x.asset.id,
+										assetTypeId: x.asset.assetTypeId,
+										name: x.asset.name,
+										creator: {
+											id: x.creator.creator.match(/\/(\d+)/)?.[1],
+											type: x.creator.creator.includes("user/") ? "User" : "Group",
+											name: x.creator.name,
+											verified: x.creator.verified
+										}
+									}))
+									
+									return json
+								})
+						} else {
+							json = await RobloxApi.catalog.getFavorites(userId, category, 100, data.nextPageCursor)
+								.then(json => {
+									json.data = json.data.map(x => ({
+										url: `/catalog/${x.id}/`,
+										id: x.id,
+										assetTypeId: x.assetType,
+										name: x.name,
+										creator: {
+											id: x.creatorTargetId,
+											type: x.creatorType, 
+											name: x.creatorName,
+											verified: x.creatorHasVerifiedBadge
+										}
+									}))
+									
+									return json
+								})
+						}
+						
+						isLoading = false
+						
+						if(!json?.data) {
+							return
+						}
+						
+						data.items.push(...json.data)
+						
+						data.nextPage += 1
+						data.nextPageCursor = json.nextPageCursor
+						
+						data.hasMore = !!data.nextPageCursor
+						data.totalItems = data.hasMore ? data.items.length + 1 : data.items.length
+					}
+					
+					pager.setPage(page)
+					pager.setMaxPage(Math.floor((data.totalItems - 1) / pageSize) + 1)
+					hlist.replaceChildren()
+					
+					if(changedCategory) {
+						hlist.style.minHeight = ""
+					}
+					
+					if(pageStart >= data.items.length) {
+						const categoryName = dropdown.$find(`li[data-value="${category}"]`)?.textContent
+						hlist.append(html`<div class='section-content-off btr-section-content-off'>This user has no favorite ${categoryName}</div>`)
+						return
+					}
+					
+					const requests = []
+					const cards = []
+					
+					for(let i = pageStart; i < pageEnd; i++) {
+						const item = data.items[i]
+						if(!item) { break }
+						
+						const card = html`
+						<li class="list-item game-card">
+							<div class="card-item game-card-container">
+								<a href="${item.url}" title="${item.name}">
+									<div class="game-card-thumb-container">
+										<img class="game-card-thumb card-thumb" src="">
+									</div>
+									<div class="text-overflow game-card-name" title="${item.name}" ng-non-bindable>${item.name}</div>
+								</a>
+								<div class="game-card-name-secondary btr-creator-link-container">
+									<span class="text-secondary">By </span>
+									<a class="text-link text-overflow btr-creator-link" title="${item.creator.name}" href="${item.creator.type === "User" ? `/users/${item.creator.id}/profile` : `/communities/${item.creator.id}/community`}">
+										${item.creator.name}
+									</a>
+								</div>
+							</div>
+						</li>`
+						
+						requests.push({
+							format: "webp",
+							requestId: `${i}`,
+							size: "150x150",
+							targetId: category === AssetType.Place ? item.gameId : item.id,
+							type: category === AssetType.Place ? "GameIcon" : "Asset"
+						})
+						cards.push(card)
+						
+						hlist.append(card)
+					}
+					
+					if(changedCategory) {
+						hlist.style.minHeight = `${hlist.scrollHeight + 1}px`
+					}
+					
+					if(requests.length) {
+						RobloxApi.thumbnails.batch(requests).then(json => {
+							for(const thumb of json.data) {
+								const index = requests.findIndex(x => x.targetId === thumb.targetId)
+								cards[index].$find(".game-card-thumb").src = thumb.imageUrl ?? ""
+							}
+						})
+					}
+				}
+
+				const onclick = ev => {
+					ev.preventDefault()
+					const cat = +ev.currentTarget.getAttribute("data-value")
+					if(Number.isSafeInteger(cat)) {
+						loadPage(cat, 1)
+					}
+				}
+				
+				for(const btn of dropdown.$findAll(".dropdown-menu li")) {
+					btn.$on("click", onclick)
+				}
+
+				pager.onsetpage = page => loadPage(lastCategory, page)
+				$.ready(() => loadPage(9, 1))
+			}
+			
+			const initGames = async () => {
+				const profileData = await profileDataPromise
+				const initial = profileData?.components?.Experiences
+				
+				const content = newCont.$find(".btr-profile-games > .btr-games-content")
+				
+				if(!initial?.experiences?.length) {
+					content.replaceChildren(
+						html`<div class="section-content-off btr-section-content-off">This user has no experiences</div>`
+					)
+					return
+				}
+				
+				const items = []
+				
+				const transition = (item, open, instant=false) => {
+					const content = item.$find(".btr-game-content")
+					const height = content.scrollHeight
+					
+					if(content._timeout) { clearTimeout(content._timeout) }
+					
+					if(instant) {
+						content.style.transition = ""
+						content.style.maxHeight = open ? "none" : "0px"
+					} else {
+						const duration = 0.25
+						
+						content.style.maxHeight = `${height}px`
+						content.style.transition = `max-height ${duration}s ease`
+						
+						if(open) {
+							content._timeout = setTimeout(() => content.style.maxHeight = "none", duration * 1e3)
+						} else {
+							content._timeout = setTimeout(() => content.style.maxHeight = "0px", 0)
+						}
+					}
+				}
+				
+				const select = (item, instant=false) => {
+					const prev = content.$find(".selected")
+					if(prev === item) { return }
+					
+					prev?.classList.remove("selected")
+					item.classList.add("selected")
+					
+					if(prev) { transition(prev, false, instant) }
+					transition(item, true, instant)
+				}
+				
+				const pager = createPager(false, true)
+				const pageSize = 5
+				
+				content.after(pager)
+
+				function loadPage(page) {
+					pager.setPage(page)
+					
+					for(const [index, obj] of Object.entries(items)) {
+						obj.style.display = Math.floor(index / pageSize) + 1 === page ? "" : "none"
+					}
+					
+					select(items[(page - 1) * pageSize], true)
+				}
+
+				pager.onsetpage = loadPage
+				
+				pager.setMaxPage(Math.floor((initial.experiences.length - 1) / pageSize) + 1)
+				
+				for(const {universeId} of initial.experiences) {
+					const index = items.length
+					
+					const item = html`
+					<div class=btr-game>
+						<div class="btr-game-button clip group/interactable">
+							<div class="absolute inset-[0] transition-colors group-hover/interactable:bg-[var(--color-state-hover)] group-active/interactable:bg-[var(--color-state-press)] group-disabled/interactable:bg-none"></div>
+							<span class="btr-game-title shimmer">&nbsp;</span>
+						</div>
+						<div class=btr-game-content style=max-height:0>
+							<a class=btr-game-thumb-container href=#>
+								<img class=btr-game-thumb>
+								<img class=btr-game-icon>
+							</a>
+							<div class=btr-game-desc>
+								<span class=btr-game-desc-content></span>
+							</div>
+							<div class=btr-game-info>
+								<div class=btr-game-playbutton-container>
+									<span class="spinner spinner-default"></span>
+								</div>
+								<div class=btr-game-stats>
+									<ul class=hlist>
+										<li class=list-item>
+											<div class="text-label slide-item-stat-title" ng-bind="'Label.Playing' | translate">Playing</div>
+											<div class="text-lead slide-item-members-count">&nbsp;</div>
+										</li>
+										<li class=list-item>
+											<div class="text-label slide-item-stat-title" ng-bind="'Label.Visits' | translate">Visits</div>
+											<div class="text-lead text-overflow slide-item-visits">&nbsp;</div>
+										</li>
+									</ul>
+								</div>
+							</div>
+						</div>
+					</div>`
+					
+					item.style.display = index < pageSize ? "" : "none"
+					
+					item.$find(".btr-game-button").$on("click", () => select(item))
+					if(index === 0) { select(item, true) }
+					
+					loggedInUserPromise.then(loggedInUser => {
+						if(userId !== loggedInUser) { return }
+						
+						item.prepend(html`
+						<div class=btr-game-dropdown>
+							<a class="rbx-menu-item btn-generic-more-sm" data-toggle="popover" data-container="body" data-bind="btr-placedrop-${universeId}" data-original-title="" title=""><span class="icon-more"></span></a>
+							<div data-toggle="btr-placedrop-${universeId}" style="display:none">
+								<ul class="dropdown-menu" role="menu">
+								</ul>
+							</div>
+						</div>
+						`)
+						
+						injectScript.call("setupGamePopovers", selector => {
+							Roblox?.BootstrapWidgets?.SetupPopover(null, null, selector)
+						}, `[data-bind='btr-placedrop-${universeId}']`)
+					})
+					
+					content.$find(">.spinner")?.remove()
+					item.classList.add("visible")
+					
+					RobloxApi.thumbnails.getGameThumbnails.batch(universeId, "768x432").then(json => {
+						const thumb = json.data.find(x => x.universeId === universeId)
+						item.$find(".btr-game-thumb").src = thumb.thumbnails?.[0]?.imageUrl
+					})
+					
+					RobloxApi.games.getGameDetails.batch(universeId).then(async _gameDetails => {
+						const gameDetails = _gameDetails.data.find(x => x.id === universeId)
+						const placeId = gameDetails.rootPlaceId
+						
+						item.$find(".btr-game-thumb-container").href = `https://www.roblox.com/games/${placeId}/${formatUrlName(gameDetails.name)}`
+						item.$find(".btr-game-title").textContent = gameDetails.name
+						item.$find(".btr-game-title").classList.remove("shimmer")
+						
+						loggedInUserPromise.then(loggedInUser => {
+							if(userId !== loggedInUser) { return }
+							
+							item.$find(".dropdown-menu").append(
+								html`<li><a class=btr-btn-edit-place data-gameid=${universeId} data-placeid=${placeId}><div>Edit</div></a></li>`,
+								html`<li><a href="https://create.roblox.com/dashboard/creations/experiences/${universeId}/overview"><div>View Analytics</div></a></li>`,
+								html`<li><a href="https://advertise.roblox.com/"><div>Promote this Experience</div></a></li>`,
+								html`<li><a href="https://create.roblox.com/dashboard/creations/experiences/${universeId}/places/${placeId}/configure"><div>Configure this Place</div></a></li>`,
+								html`<li><a href="https://create.roblox.com/dashboard/creations/experiences/${universeId}/configure"><div>Configure this Experience</div></a></li>`,
+								html`<li><a href="https://create.roblox.com/dashboard/creations/experiences/${universeId}/localization"><div>Configure Localization</div></a></li>`,
+								html`<li><a class="btr-btn-toggle-profile" data-placeid="${placeId}"><div>Remove from Profile</div></a></li>`
+							)
+						})
+						
+						item.$find(".slide-item-members-count").textContent = formatNumber(gameDetails.playing)
+						item.$find(".slide-item-visits").textContent = formatNumber(gameDetails.visits)
+						
+						RobloxApi.thumbnails.getPlaceIcons.batch(placeId, "150x150").then(json => {
+							const thumb = json.data.find(x => x.targetId === placeId)
+							item.$find(".btr-game-icon").src = thumb.imageUrl
+						})
+						
+						//
+						
+						const _placeDetails = await RobloxApi.games.getPlaceDetails.batch(placeId)
+						const placeDetails = _placeDetails.find(x => x.placeId === placeId)
+						
+						const desc = item.$find(".btr-game-desc-content")
+						desc.textContent = placeDetails.description
+						
+						injectScript.call("linkify", target => $(target).linkify(), desc)
+						
+						if(desc.scrollHeight > desc.offsetHeight) {
+							const descToggle = html`<span class="btr-toggle-description">Show More</span>`
+							desc.after(descToggle)
+							
+							descToggle.$on("click", () => {
+								const expanded = !desc.parentNode.classList.contains("expanded")
+								desc.parentNode.classList.toggle("expanded", expanded)
+
+								descToggle.textContent = expanded ? "Show Less" : "Show More"
+							})
+						}
+						
+						if(placeDetails.isPlayable) {
+							item.$find(".btr-game-playbutton-container").replaceChildren(
+								html`<div class="btr-game-playbutton btn-primary-lg" data-placeid=${placeId}>Play</div>`
+							)
+						} else {
+							const prohibitedReasons = {
+								UniverseDoesNotHaveARootPlace: "This game has no root place",
+								UniverseRootPlaceIsNotActive: "This game is not active",
+								InsufficientPermissionFriendsOnly: "This game is friends only",
+								InsufficientPermissionGroupOnly: "Group members only",
+								UnderReview: "This game is under moderation review",
+								PlaceHasNoPublishedVersion: "This place has no published version",
+								ContextualPlayabilityUnrated: "This experience is not accessible because it is unrated"
+							}
+							
+							item.$find(".btr-game-playbutton-container").replaceChildren(html`
+								<div title="${prohibitedReasons[placeDetails.reasonProhibited] || placeDetails.reasonProhibited}" class="btr-place-prohibited btn-common-play-game-unplayable-lg btn-primary-lg" disabled>
+									<span class="icon-status-unavailable-secondary"></span>
+									<span class="btn-text">Unavailable</span>
+								</div>
+							`)
+						}
+					})
+					
+					content.append(item)
+					
+					items.push(item)
+				}
+				
+				document.body.$on("click", ".btr-game-playbutton", ev => {
+					injectScript.call("profilePlayGame", placeId => {
+						Roblox.GameLauncher.joinMultiplayerGame(placeId, true)
+					}, +ev.currentTarget.dataset.placeid)
+					ev.preventDefault()
+				})
+				
+				document.body.$on("click", ".btr-btn-edit-place", ev => {
+					injectScript.call("profileEditPlace", (gameId, placeId) => {
+						Roblox.GameLauncher.editGameInStudio(placeId, gameId)
+					}, +ev.currentTarget.dataset.gameid, +ev.currentTarget.dataset.placeid)
+					ev.preventDefault()
+				})
+				
+				document.body.$on("click", ".btr-btn-toggle-profile", ev => {
+					const placeId = +ev.currentTarget.dataset.placeid
+					RobloxApi.inventory.toggleInCollection("asset", placeId, false)
+					ev.preventDefault()
+				})
+			}
+			
+			initPlayerBadges()
+			initGroups()
+			initGames()
+			initFavorites()
+			
+			if(SETTINGS.get("profile.embedInventoryEnabled")) {
+				$.ready(() => {
+					RobloxApi.inventory.canViewInventory(userId).then(result => {
+						if(result?.canView) {
+							newCont.$find(".btr-profile-inventory").style.display = ""
+							
+							newCont.$find(".placeholder-inventory").replaceWith(
+								html`<iframe id="btr-injected-inventory" src="/users/${userId}/inventory" scrolling="no">`
+							)
+						}
+					})
+				})
+			}
+			
+			profileContainer.after(newCont)
+			ProfileLayout.attach(newCont)
+		})
+	})
+}

@@ -1,0 +1,644 @@
+/* Main */
+
+.btr-profile .content {
+	max-width: none;
+	width: 1072px;
+}
+
+.btr-profile .btr-profile-left,
+.btr-profile .btr-profile-right {
+	display: inline-block;
+	width: 50%;
+	vertical-align: top;
+}
+
+.btr-profile .btr-profile-left {
+	padding-right: 6px;
+}
+
+.btr-profile .btr-profile-right {
+	padding-left: 6px;
+}
+
+.btr-profile .container-header {
+	min-height: 32px;
+}
+
+.btr-profile .btr-pager-holder {
+	margin-top: 12px;
+}
+
+html .btr-profile .btr-section-content-off,
+html .light-theme.btr-profile .btr-section-content-off,
+html .dark-theme.btr-profile .btr-section-content-off {
+	background: none;
+}
+
+.btr-profile div[class^="placeholder-"] .btr-section-content-off {
+	display: block;
+	padding: 36px;
+}
+
+.btr-profile div.placeholder-favorites .btr-section-content-off {
+	padding: 12px;
+}
+
+.btr-profile .react-friends-carousel-container {
+	margin-bottom: 18px;
+}
+
+.btr-profile .btr-profile-about {
+	position: relative;
+	
+	/* Social buttons */
+	.btr-profile-social-links {
+		display: flex;
+		float: right;
+		gap: 4px;
+		
+		.btr-social-link {
+			width: 30px;
+			height: 30px;
+			
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			
+			background: light-dark(var(--color-shift-300), black);
+			
+			.icon {
+				width: 22px;
+				height: 22px;
+			}
+		}
+	}
+	
+	/* Description */
+	.btr-profile-description {
+		padding: 6px 12px;
+		
+		text-align: justify;
+		white-space: pre-wrap;
+		word-wrap: break-word;
+		
+		.btr-profile-description-content {
+			max-height: 162px;
+			overflow: hidden;
+		}
+		
+		&.expanded .btr-profile-description-content {
+			max-height: none;
+		}
+		
+		.btr-toggle-description {
+			color: #fff;
+			cursor: pointer;
+			font-weight: 700;
+			
+			&:hover {
+				text-decoration: underline;
+			}
+		}
+		
+		.btr-section-content-off {
+			padding: 0;
+			text-align: justify;
+		}
+	}
+	
+	/* Stats */
+	
+	.btr-profile-stats {
+		display: flex;
+		min-height: 53px;
+		
+		border-top: 1px solid light-dark(#E3E3E3, #494d5a);
+		/* border-bottom: 1px solid light-dark(#E3E3E3, #494d5a); */
+		margin-top: 12px;
+		padding: 8px 0 0;
+
+		.btr-profile-stat {
+			flex: 1 1 auto;
+			text-align: center;
+			justify-content: center;
+		}
+	}
+}
+
+/* Status */
+
+.btr-header-status-parent {
+	position: absolute;
+	left: 100%;
+	bottom: 4%;
+	
+	display: block;
+	white-space: nowrap;
+	
+	height: 28px;
+	padding: 4px 0;
+	
+	margin-left: 12px; /* align with the text */
+	
+	.btr-header-status-text {
+		font-weight: 700;
+
+		&:before {
+			content: "[";
+			padding-right: 2px;
+		}
+
+		&:after {
+			content: "]";
+			padding-left: 2px;
+		}
+	}
+	
+	.btr-status-offline {
+		color: gray;
+	}
+
+	.btr-status-ingame {
+		color: #02b757;
+	}
+
+	.btr-status-studio {
+		color: #f68802;
+	}
+
+	.btr-status-online {
+		color: #00a2ff;
+	}
+}
+
+/* Currently Wearing */
+
+.btr-toggle-items {
+	position: absolute;
+	z-index: 25;
+	right: 12px;
+	bottom: 12px;
+	
+	anchor-name: --btr-wearing-anchor;
+}
+
+.btr-currently-wearing {
+	position: absolute;
+	position-anchor: --btr-wearing-anchor;
+	
+	top: calc(anchor(bottom) + 10px);
+	right: 10px;
+	left: 10px;
+
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.3s;
+	z-index: 25;
+	
+	background: rgb(31, 32, 36);
+	border-radius: 8px;
+	padding: 20px;
+	
+	box-shadow: 0 0 8px 0 light-dark(rgba(0, 0, 0, .1), rgba(0, 0, 0, .3));
+	
+	&.visible {
+		opacity: 1;
+		pointer-events: initial;
+		transition: opacity 0.3s;
+	}
+	
+	.profile-carousel {
+		padding: 0 !important;
+	}
+}
+
+/* Header redesign */
+
+.user-profile-header {
+	margin-bottom: 10px;
+	
+	/* Hide new description */
+	div:has(>.description-content) {
+		display: none;
+	}
+}
+
+/* Currently-playing card: keep it clear of the avatar stage above it */
+
+.user-profile-header .avatar-status {
+	margin-top: 18px;
+}
+
+/* Lists */
+
+.btr-card-list {
+	display: flex;
+	flex-wrap: wrap;
+	row-gap: 10px;
+	
+	.card {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		
+		text-align: center;
+		
+		width: 25%;
+		padding: 0 6px;
+		
+		&:hover {
+			--hover: 1;
+		}
+		
+		.card-link {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			
+			width: 100%;
+			
+			.card-thumb-container {
+				position: relative;
+				background-color: rgba(208,217,251,.12);
+				border-radius: 8px;
+				
+				width: 100%;
+				aspect-ratio: 1;
+				
+				overflow: hidden;
+				
+				img {
+					width: 100%;
+					height: 100%;
+					
+					&:not([src]) {
+						opacity: 0;
+					}
+				}
+				
+				&::after {
+					content: "";
+					position: absolute;
+					inset: 0;
+					background: radial-gradient(transparent, rgba(0,0,0,.4));
+					opacity: var(--hover, 0);
+					pointer-events: none;
+					transition: opacity 0.3s linear;
+				}
+			}
+			
+			.card-name {
+				margin-top: 6px;
+				font-size: 14px;
+				font-weight: 700;
+				width: 100%;
+				height: 20px;
+			}
+		}
+	}
+}
+
+/* Badges */
+
+.btr-profile .btr-profile-playerbadges {
+	margin-bottom: 18px;
+	
+	.card {
+		width: 25%;
+		
+		.card-name {
+			font-weight: 500;
+		}
+	}
+}
+
+/* Groups */
+
+.btr-profile .btr-profile-groups {
+	margin-bottom: 18px;
+	
+	.card {
+		width: 25%;
+		text-align: left;
+		
+		.text-secondary {
+			display: block;
+			width: 100%;
+		}
+	}
+}
+
+/* Games */
+
+.btr-profile .btr-profile-games {
+	margin-bottom: 18px;
+	
+	.btr-games-content {
+		.btr-game {
+			position: relative;
+			width: 100%;
+			display: none;
+			
+			margin-bottom: 4px;
+			
+			&.visible {
+				display: block;
+			}
+
+			.btr-game-dropdown {
+				position: absolute;
+				right: 10px;
+				top: 3px;
+				z-index: 10;
+			}
+			
+			.btr-game-button {
+				position: relative;
+				padding: 8px 12px;
+				
+				background-color: var(--color-action-standard-background);
+				border-bottom: 1px solid rgba(0, 0, 0, 0.5);
+				/* border-radius: 8px; */
+				
+				cursor: pointer;
+				user-select: none;
+				
+				z-index: 2;
+
+				.btr-game-title {
+					overflow-wrap: break-word;
+					
+					&.shimmer {
+						width: 20%;
+					}
+				}
+			}
+			
+			.btr-game-content {
+				position: relative;
+				padding: 0 6px;
+				
+				max-height: 0;
+				overflow: hidden;
+				
+				background-color: light-dark(#fff, #272930);
+				margin: 0 8px;
+				
+				.btr-game-thumb-container {
+					margin-top: 1px;
+					
+					position: relative;
+					display: block;
+					width: 100%;
+					text-align: center;
+					
+					.btr-game-thumb {
+						border: none;
+						border-bottom-left-radius: 5px;
+						border-bottom-right-radius: 5px;
+						width: 100%;
+						height: 277px;
+						object-fit: stretch;
+						
+						&:not([src]) {
+							opacity: 0;
+						}
+					}
+				}
+
+				.btr-game-icon {
+					display: block;
+					position: absolute;
+					right: 12px;
+					bottom: -12px;
+					width: 20%;
+					aspect-ratio: 1;
+
+					border: 1px solid gray;
+					background-color: light-dark(#fff, #272930);
+					border-radius: 9px;
+				}
+
+				.btr-game-desc {
+					position: relative;
+					width: 100%;
+					padding: 6px 16px 0;
+					margin-top: 16px;
+					margin-bottom: 6px;
+
+					white-space: pre-wrap;
+					word-break: break-word;
+					
+					.btr-game-desc-content {
+						display: inline-block;
+						max-height: 162px;
+						overflow: hidden;
+					}
+					
+					&.expanded .btr-game-desc-content {
+						max-height: none;
+					}
+					
+					.btr-toggle-description {
+						color: #fff;
+						cursor: pointer;
+						font-weight: 700;
+						
+						&:hover {
+							text-decoration: underline;
+						}
+					}
+				}
+
+				.btr-game-info {
+					position: relative;
+					height: 80px;
+					padding: 15px 0;
+				}
+
+				.btr-game-playbutton-container {
+					display: inline-block;
+					vertical-align: top;
+					width: 50%;
+					height: 100%;
+					text-align: center;
+					
+					.btr-game-playbutton {
+						width: 88%;
+					}
+					
+					.btr-place-prohibited {
+						width: 88%;
+						padding: 7px;
+						pointer-events: initial;
+						
+						.icon-status-unavailable-secondary {
+							scale: calc(30/36);
+						}
+					}
+				}
+
+				.btr-game-stats {
+					display: inline-block;
+					vertical-align: top;
+					width: 50%;
+					height: 100%;
+				}
+
+				.btr-game-stats .list-item {
+					width: 50%;
+					text-align: center;
+				}
+			}
+		}
+	}
+}
+
+/* Favorites */
+
+html .btr-profile .btr-profile-favorites {
+	margin-bottom: 18px;
+	
+	.game-card {
+		float: left;
+		width: 33.333%;
+		height: auto;
+		padding: 0 6px;
+		margin-top: 2px;
+		margin-bottom: 8px;
+	}
+
+	.game-card-thumb-container {
+		border-bottom: 1px solid light-dark(#E3E3E3, #656668);
+		width: 100%;
+		padding-top: 100%;
+		height: 0;
+	}
+
+	.game-card-thumb-container::before {
+		z-index: 2;
+	}
+
+	.game-card-thumb-container .game-card-thumb {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 100%;
+		height: 100%;
+		/* object-fit: contain; */
+	}
+
+	.game-card-thumb-container .game-card-thumb[src=""] {
+		opacity: 0;
+	}
+
+	.game-card .game-card-name {
+		font-size: 14px;
+	}
+
+	.game-card-name-secondary {
+		padding-bottom: 2px;
+	}
+
+	.btr-creator-link-container {
+		line-height: 14px;
+		padding-left: 0;
+	}
+
+	.card-item .btr-creator-link:any-link {
+		display: inline-block;
+		vertical-align: bottom;
+		max-width: calc(100% - 22px);
+		font-size: 12px;
+	}
+
+	.input-group-btn {
+		float: right;
+		width: 140px;
+		margin-right: 10px;
+		margin-top: 0px;
+	}
+
+	.input-group-btn .input-dropdown-btn {
+		padding: 2px 10px;
+	}
+
+	.input-dropdown-btn .rbx-selection-label {
+		line-height: 20px;
+	}
+
+	.input-dropdown-btn span[class^="icon"] {
+		margin-top: 2px;
+	}
+
+	.dropdown-menu {
+		max-height: none;
+	}
+
+	.dropdown-menu li a {
+		padding: 6px 10px;
+	}
+}
+
+/* Inventory */
+
+#btr-injected-inventory {
+	border: 0;
+	width: 100%;
+	height: 0px;
+}
+
+/* BTRoblox Dev badge (font-size is set to match the neighbouring icon) */
+
+.btr-dev-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	font-size: 24px;
+	line-height: 1;
+	cursor: default;
+	user-select: none;
+}
+
+/* Per-feature switches (Profile settings) */
+
+.btr-profile-hide-showitems .btr-toggle-items,
+.btr-profile-hide-showitems .btr-currently-wearing {
+	display: none !important;
+}
+
+.btr-profile-hide-gamestatus .btr-header-status-parent {
+	display: none !important;
+}
+
+.btr-profile-hide-more .btr-profile-more-btn {
+	display: none !important;
+}
+
+/* Profile layout customization */
+.btr-profile .btr-pl-hidden { display: none !important; }
+.btr-profile .btr-pl-single .btr-profile-left,
+.btr-profile .btr-pl-single .btr-profile-right { padding-left: 0; padding-right: 0; }
+.btr-profile .btr-pl-no-left .btr-profile-left,
+.btr-profile .btr-pl-no-right .btr-profile-right { display: none; }
+.btr-profile .btr-pl-no-left .btr-profile-right,
+.btr-profile .btr-pl-no-right .btr-profile-left { width: 100%; }
+
+/* Hide Roblox's own stacked profile sections (everything we draw ourselves, or want to arrange, lives in .btr-profile-container) */
+.btr-profile.btr-profile-hide-native .profile-platform-container .profile-tab-content > * {
+	display: none !important;
+}
+
+.btr-profile .profile-content.btr-pl-native { display: flex; flex-direction: column; }
+
+.btr-last-online { display: inline-flex; align-items: center; padding: 0 14px; height: 32px; border-radius: 999px; font-size: 14px; white-space: nowrap; background: color-mix(in srgb, currentColor 12%, transparent); }
+
+.btr-last-online-bell { display: inline-flex; align-items: center; padding: 0 14px; height: 32px; border: 0; border-radius: 999px; font-size: 14px; white-space: nowrap; cursor: pointer; color: inherit; background: color-mix(in srgb, currentColor 12%, transparent); }
+.btr-last-online-bell:hover { background: color-mix(in srgb, currentColor 20%, transparent); }
+
+.btr-wear-value {
+	display: inline-flex; align-items: center; gap: 5px; margin-left: 12px; vertical-align: middle; cursor: default;
+	font: inherit; font-size: 16px; font-weight: 600; color: var(--text-secondary, #bdbebe);
+}
+.btr-wear-icon { flex: none; }
